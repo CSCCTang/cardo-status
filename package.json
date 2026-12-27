@@ -1,6 +1,6 @@
 {
   "name": "cardo-status",
-  "version": "0.1.7",
+  "version": "0.1.8",
   "description": "Cardo 现状分析流水线：材料归集、齐套检查、事实抽取与《现状分析报告》成文。",
   "type": "module",
   "main": "index.js",
@@ -19,7 +19,7 @@
   ],
   "engines": {
     "node": ">=24.9.0",
-    "dsh": ">=0.2.2-rc.5 <0.3.0"
+    "dsh": ">=0.2.2-rc.5 <0.4.0"
   },
   "dsh": {
     "manifestVersion": 1,
