@@ -4,6 +4,8 @@ import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { PanelServer } from './panel/server.js'
+
 export const name = 'cardo-status'
 export const inject = ['skills']
 
@@ -14,6 +16,9 @@ function skillBody(raw) {
   return raw.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, '')
 }
 
+/** 面板服务在 profile 里只有一个实例 */
+const PANEL = Symbol.for('cardo-status.panel')
+
 export function apply(ctx) {
   ctx.skills.register({
     name: 'cardo-status',
@@ -23,4 +28,20 @@ export function apply(ctx) {
     content: skillBody(readFileSync(join(skillDir, 'SKILL.md'), 'utf8')),
     resourceBase: { kind: 'directory', path: skillDir },
   })
+  // ---- 前端面板（只监听 127.0.0.1；起不来不影响 skill，只是没有入口）----
+  ctx.effect(async () => {
+    const panel = new PanelServer({ pkgName: 'cardo-status', label: 'Cardo 现状分析' })
+    try {
+      await panel.start()
+      globalThis[PANEL] = panel
+      ctx.logger?.info?.('[cardo-status] 面板已启动：' + panel.origin())
+    } catch (error) {
+      ctx.logger?.warn?.('[cardo-status] 面板未能启动：' + (error?.message ?? error))
+    }
+    return async () => {
+      if (globalThis[PANEL] === panel) globalThis[PANEL] = undefined
+      await panel.stop()
+    }
+  }, 'cardo-status: panel')
+
 }
