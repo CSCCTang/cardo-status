@@ -1009,15 +1009,30 @@ def step08(state):
     else:
         print("  [图表] 未找到 图表数据.json，跳过出图")
     # 现状图：正射影像＋地类＋建筑轮廓＋模型覆盖范围（B4）
-    # 缺 OSGB 影像/边界即硬失败，不生成示意图顶替
+    # 2026-12-27 修（西翠路12号院实测，0.1.6）：本项目输入里没有低空模型（OSGB），
+    # 原逻辑硬停 → 无模型的项目永远出不了报告。判据：输入里到底有没有 OSGB 成果——
+    # 有却出图失败仍硬停（真故障，不许示意图顶替）；确实没有则登记缺口、跳过图 2-1。
     site_map = D08 / "图表" / "fig_site_map.png"
-    code_map, _ = call([script("08-组装与模板渲染", "make_site_map.py"),
-                        "--workspace", WS,
-                        "--baseline", D05 / "包内依据" / "包内依据.json",
-                        "--out", site_map])
-    if code_map != 0 or not site_map.is_file():
-        raise Gate("现状图生成失败：缺 OSGB 正射影像/地类/建筑轮廓，"
-                   "或出图脚本执行失败；按“不静默降级”口径停止，不用示意图冒充")
+    _osgb_names = ("ortho_northup.png", "class_rgba.png", "ortho_georef.json", "buildings-outline.geojson")
+    _has_osgb = any(any(p.name == n for p in (WS / "输入文件").rglob(n)) for n in _osgb_names)
+    if not _has_osgb:
+        _gap_md = D08 / "缺口-现状图.md"
+        _gap_md.parent.mkdir(parents=True, exist_ok=True)
+        _gap_md.write_text(
+            "# 缺口 · 现状图（图 2-1）\n\n"
+            "- 本项目输入材料中没有低空模型（OSGB）成果：正射影像 / 地类掩膜 / 建筑轮廓均缺。\n"
+            "- 处置：跳过现状图，正文按缺口留痕；不用示意图或估算顶替。\n"
+            "- 补齐：提供 `ortho_northup.png`、`class_rgba.png`、`ortho_georef.json`、`buildings-outline.geojson` 后重跑。\n",
+            encoding="utf-8")
+        print("  [现状图] 输入里没有 OSGB 成果 → 登记缺口、跳过图 2-1（不用示意图顶替）")
+    else:
+        code_map, _ = call([script("08-组装与模板渲染", "make_site_map.py"),
+                            "--workspace", WS,
+                            "--baseline", D05 / "包内依据" / "包内依据.json",
+                            "--out", site_map])
+        if code_map != 0 or not site_map.is_file():
+            raise Gate("现状图生成失败：缺 OSGB 正射影像/地类/建筑轮廓，"
+                       "或出图脚本执行失败；按“不静默降级”口径停止，不用示意图冒充")
     cmd = [script("08-组装与模板渲染", "assemble_chapters.py"),
            "--extract-dir", D06 / "分章初稿", "--out", md,
            "--gap-json", D06 / "分章初稿" / "_缺口登记.json",

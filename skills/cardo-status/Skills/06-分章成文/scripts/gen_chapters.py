@@ -1088,9 +1088,17 @@ def main(argv=None):
     if args.baseline and os.path.exists(args.baseline):
         from baseline_writer import DataWriter
         baseline = json.load(open(args.baseline, encoding="utf-8"))
-        BASELINE_WRITER = DataWriter(baseline, read_blocks_source(args.source_dump),
-                                     args.baseline_md, args.project, narrative)
-        print(f"[06] 数据化成文：包内依据已接入（{args.baseline}）")
+        # 2026-12-27 修（西翠路12号院实测，0.1.6）：本项目没有低空模型时，
+        # 包内依据里没有 scope.areaM2，DataWriter 会直接抛「缺关键字段」把 06 打断。
+        # 判据：包里到底有没有 OSGB（scope 或 metrics）——有才走数据化成文，
+        # 没有就走材料侧成文，缺项登记缺口，不按 0 出数。
+        _osgb = (baseline or {}).get("osgb") or {}
+        if _osgb.get("scope") or _osgb.get("metrics"):
+            BASELINE_WRITER = DataWriter(baseline, read_blocks_source(args.source_dump),
+                                         args.baseline_md, args.project, narrative)
+            print(f"[06] 数据化成文：包内依据已接入（{args.baseline}）")
+        else:
+            print("[06] 包内无低空模型（OSGB）指标：按材料侧成文，缺项登记缺口，不按 0 出数")
     if narrative:
         from scatter_writer import set_narrative
         set_narrative(narrative)

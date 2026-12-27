@@ -184,6 +184,14 @@ def main() -> int:
                     support += "\n" + it
         except Exception:
             pass
+    # 2026-12-27 修（西翠路12号院实测，0.1.6）：材料清单表里的**文件名**也是依据——
+    # 政策文号常只出现在文件名里（「…通知（国资发改革【2023】9号）.pdf」），
+    # 正文引用它不算「无包内依据」。文件名进 support，文件名都查不到才算违规。
+    _inputs_dir = ws / "输入文件"
+    if _inputs_dir.is_dir():
+        for _f in _inputs_dir.rglob("*"):
+            if _f.is_file():
+                support += "\n" + _f.name
     support_norm = re.sub(r"\s+", "", support)
 
     def _name_ok(name: str) -> bool:
@@ -196,10 +204,15 @@ def main() -> int:
         return False
 
     policy_bad = []
-    for no in set(DOC_NO_RE.findall(combined)):
+    # 2026-12-27 修（东部新区实测，0.1.6）：PDF 抽取会插页脚（「— 18 —」「共 22 页」），
+    # 把一个文件名拦腰切断，DOC_NAME_RE 于是捕到「3-附件\n— 18 —\n共 22 页\n5-建新苑…jpg」
+    # 这种跨页串，误判「文件名无包内依据」。扫描前先剥掉页脚噪声。
+    _scan = re.sub(r"—\s*\d+\s*—", "", combined)
+    _scan = re.sub(r"共\s*\d+\s*页", "", _scan)
+    for no in set(DOC_NO_RE.findall(_scan)):
         if re.sub(r"\s+", "", no) not in support_norm:
             policy_bad.append(f"文号无包内依据：{no}")
-    for name in set(DOC_NAME_RE.findall(combined)):
+    for name in set(DOC_NAME_RE.findall(_scan)):
         if not DOC_KIND_RE.search(name):
             continue
         if not _name_ok(name):
@@ -220,10 +233,19 @@ def main() -> int:
 
     # 6. 工程量逐列映射：每个工程量数字必须来自源表对应列，且列名已在映射表登记
     snap_path = ws / "过程文件/06-分章成文/分章初稿/工程量核算.json"
+    work_gap = []
     if snap_path.exists():
         work_bad, work_rows = worksgate.scan(combined, worksgate.load_snapshot(snap_path))
     else:
-        work_bad, work_rows = ["工程量核算.json 缺失，无法核对工程量数字"], []
+        # 2026-12-27 修（西翠路12号院实测，0.1.6）：本项目提资里没有工程量源表，06 导不出
+        # 工程量核算.json，原先一律判违规 → 没有工程量的真实项目永远过不了闸门。
+        # 判据：正文里到底有没有工程量数字——有却核不了仍违规；没有，按缺口登记。
+        _has_work_num = bool(re.search(r"工程量[^。\n]{0,40}\d", combined))
+        if _has_work_num:
+            work_bad, work_rows = ["工程量核算.json 缺失，但正文出现工程量数字，无法核对"], []
+        else:
+            work_bad, work_rows = [], []
+            work_gap = ["工程量核算.json 缺失：本项目提资无工程量源表，正文未写工程量数字，按缺口登记"]
 
     ok = (not gap_hits and not policy_bad and not source_bad and not dim_bad
           and not scope_bad and not work_bad)
@@ -241,6 +263,7 @@ def main() -> int:
         "scopeRule": "同句出现「片区」与建筑密度/绿地率/容积率/道路占比时，必须出现「实测样区」「样区」或「样本」",
         "worksRows": work_rows,
         "worksViolations": work_bad,
+        "worksGap": work_gap,
         "worksRule": "工程量按台账真实列名映射（源列名→报告项名→单位）；正文数字须等于该列合计，"
                      "未登记项名后跟数量即违规",
         "docx": str(docx),

@@ -476,7 +476,14 @@ def check_requirements(ctx: dict) -> tuple[Check, list]:
             elif typ == "keywords_any":
                 kws = [str(k) for k in (req.get("keywords") or [])]
                 if not any(k in text for k in kws):
-                    chk.fail(f"{rid}（{nid}）关键词一个都没命中：{kws}")
+                    # 2026-12-27 修（西翠路12号院实测，0.1.6）：提资里没有「学校/医院」这类话题，
+                    # 缺口版这一节写不出关键词是缺料，不是写作缺陷——与 min_chars 同一条口径，
+                    # 降级为提示；干净版仍然硬失败。
+                    if ctx.get("gapMode"):
+                        chk.hint(f"{rid}（{nid}）关键词一个都没命中：{kws}"
+                                 f"（缺口版：本节材料缺，仅提示）")
+                    else:
+                        chk.fail(f"{rid}（{nid}）关键词一个都没命中：{kws}")
             elif typ == "section_exists":
                 for title in [str(t) for t in (req.get("titles") or [])]:
                     if not any(lib.norm_title(h["title"]).startswith(lib.norm_title(title))

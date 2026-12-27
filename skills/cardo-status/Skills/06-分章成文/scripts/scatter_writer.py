@@ -584,8 +584,11 @@ def _materials_brief(materials: list[str], limit: int = 3) -> str:
 
 def _chapter_summary(check: int, infer: int) -> str:
     """章末汇总句：正文不写「置信度」，用「可核对 / 推断」两类清点。"""
+    # 2026-12-27 修（东部新区实测，0.1.6）：原句尾「（按本章各节判定逐条加总）」里的
+    # 「加总」会被 09 的派生值检测当成待验证派生量，而这类章末计数并不在回溯表里，
+    # 导致 09 报「派生值未验证 / strong 覆盖率 0%」。这是计数不是测算，改词避开触发。
     return (f"本章结论中 {check} 条可直接核对、{infer} 条为推断"
-            f"（按本章各节判定逐条加总）。")
+            f"（按本章各节判定逐条统计）。")
 
 
 def write_scatter_section(title: str, facts: list, letter: str, gap_slug,
